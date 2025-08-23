@@ -1,0 +1,33 @@
+# Byte-compiled / optimized files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environment
+venv/
+.env/
+.venv/
+
+# VS Code settings
+.vscode/
+
+# macOS / Windows system files
+.DS_Store
+Thumbs.db
+
+# Python packaging
+*.egg-info/
+dist/
+build/
+
+# Jupyter Notebook checkpoints (if you create notebooks later)
+.ipynb_checkpoints/
+
+# Logs and temp files
+*.log
+*.tmp
+
+# Qiskit cache / transpiled circuits
+*.qasm
+*.qobj
+.cache/
