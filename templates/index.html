@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>BB84 QKD – Key Exchange + Encrypted Chat (Demo)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;700&family=Orbitron:wght@500&family=Roboto+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+    :root{
+      --bg1:#0f2027; --bg2:#203a43; --bg3:#2c5364;
+      --glass: rgba(255,255,255,0.10);
+      --glass-2: rgba(255,255,255,0.08);
+      --text:#eef6f8; --muted:#c2d9df;
+      --primary:#00e0ff; --primary-2:#00bcd4;
+      --accent:#ffea00; --success:#5CFF86; --warn:#ffb020; --danger:#ff6b6b;
+    }
+    *{ box-sizing: border-box; }
+    body{
+      margin:0; min-height:100vh; color:var(--text);
+      background: linear-gradient(120deg, var(--bg1), var(--bg2), var(--bg3));
+      font-family:'Roboto',sans-serif; display:flex; align-items:flex-start; justify-content:center; padding:2rem;
+    }
+    .container{ width: min(1100px, 100%); }
+    h1{
+      font-family:'Orbitron',sans-serif; margin:0 0 1rem;
+      color:var(--primary); text-shadow:0 0 12px rgba(0,224,255,.7);
+      letter-spacing:.5px; animation: glow 2s ease-in-out infinite alternate;
+    }
+    @keyframes glow{
+      from{ text-shadow:0 0 6px var(--primary), 0 0 12px var(--primary);}
+      to  { text-shadow:0 0 20px var(--primary),0 0 28px var(--primary);}
+    }
+    .card{
+      background:var(--glass); backdrop-filter:blur(10px);
+      border:1px solid rgba(255,255,255,.1); border-radius:14px;
+      box-shadow:0 10px 30px rgba(0,0,0,.35); padding:1rem 1.25rem; margin-bottom:1rem;
+      animation: fadeIn .6s ease both;
+    }
+    @keyframes fadeIn{ from{opacity:0; transform:translateY(8px);} to{opacity:1; transform:none;} }
+
+    .row{ display:grid; gap:1rem; }
+    @media (min-width:900px){ .row{ grid-template-columns: 1.1fr 1fr; } }
+
+    .btn{
+      background:var(--primary); color:#00242a; border:none; font-weight:700;
+      padding:.6rem 1rem; border-radius:10px; cursor:pointer; transition:.25s transform, .25s box-shadow;
+    }
+    .btn:hover{ transform: translateY(-1px); box-shadow:0 6px 16px rgba(0,224,255,.45); }
+    .btn.secondary{ background:var(--accent); color:#1a1a00; }
+    .btn.warn{ background:var(--warn); color:#2a1600; }
+    .btn.ghost{ background:transparent; border:1px solid var(--primary); color:var(--primary); }
+    .inline{ display:flex; gap:.75rem; align-items:center; flex-wrap:wrap; }
+
+    label{ display:block; margin:.25rem 0 .4rem; font-weight:700; color:var(--muted); }
+    input[type="number"], input[type="text"]{
+      width:100%; padding:.6rem .7rem; border-radius:10px; border:1px solid rgba(255,255,255,.18);
+      background:var(--glass-2); color:var(--text); outline:none;
+    }
+    input[type="checkbox"]{ transform: scale(1.2); margin-right:.4rem; }
+
+    .bits{
+      font-family:'Roboto Mono', monospace; font-size:.9rem; background:rgba(0,0,0,.35);
+      color:#9ff; padding:.6rem .7rem; border-radius:10px; overflow:auto; white-space:pre-wrap;
+    }
+    .tag{ display:inline-block; padding:.15rem .5rem; border-radius:999px; font-size:.8rem; }
+    .ok{ background:rgba(92,255,134,.15); border:1px solid rgba(92,255,134,.5); color:var(--success); }
+    .warn{ background:rgba(255,176,32,.15); border:1px solid rgba(255,176,32,.5); color:var(--warn); }
+    .danger{ background:rgba(255,107,107,.15); border:1px solid rgba(255,107,107,.5); color:var(--danger); }
+
+    .chat{
+      display:flex; flex-direction:column; gap:.75rem; max-height:420px; overflow:auto; padding-right:.5rem;
+    }
+    .bubble{
+      padding:.6rem .8rem; border-radius:12px; background:rgba(0,0,0,.35); border:1px solid rgba(255,255,255,.12);
+    }
+    .bubble .meta{ font-size:.8rem; color:var(--muted); margin-bottom:.35rem; }
+    .bubble .cipher{ color:#0ff; }
+    .actions{ display:flex; gap:.6rem; align-items:flex-end; }
+    .footer-note{ color:var(--muted); font-size:.9rem; }
+    .section-title{
+      font-family:'Orbitron',sans-serif; color:var(--accent); margin:.25rem 0 .75rem;
+      text-shadow:0 0 8px rgba(255,234,0,.6);
+    }
+    .flash{ padding:.5rem .75rem; border-radius:10px; margin: .5rem 0; }
+    .flash.ok{ background:rgba(92,255,134,.12); border:1px solid rgba(92,255,134,.4); }
+    .flash.warn{ background:rgba(255,176,32,.12); border:1px solid rgba(255,176,32,.4); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>BB84 QKD – Key Exchange + Encrypted Chat (Demo)</h1>
+
+    <!-- Flash messages -->
+    {% with msgs = get_flashed_messages(with_categories=true) %}
+      {% if msgs %}
+        {% for cat, msg in msgs %}
+          <div class="flash {{ cat }}">{{ msg }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    <div class="row">
+      <!-- Left: Key Distribution / Status -->
+      <div class="card">
+        <h2 class="section-title">1) Key Distribution (BB84)</h2>
+
+        {% if not can_chat %}
+          <form method="POST" action="{{ url_for('distribute') }}">
+            <div class="inline" style="gap:1rem;">
+              <div style="min-width:140px;">
+                <label>Number of Qubits</label>
+                <input type="number" name="num_qubits" value="{{ result.num_qubits if result else 64 }}" min="8" max="1024" />
+              </div>
+              <label class="inline">
+                <input type="checkbox" name="eve" {{ 'checked' if eve_flag else '' }}/>
+                Include Eve (25% intercept-resend)
+              </label>
+              <button class="btn" type="submit">Run BB84</button>
+              <form></form>
+            </div>
+          </form>
+        {% else %}
+          <div class="inline">
+            <span class="tag ok">QBER: {{ (last_qber*100)|round(2) }}%</span>
+            <span class="tag {{ 'ok' if not eve_flag else 'warn' }}">Eve: {{ 'off' if not eve_flag else 'on' }}</span>
+          </div>
+          <p class="footer-note">Key established! Proceed to chat below. (Demo uses key repeated to message length — not secure in real life.)</p>
+          <form method="POST" action="{{ url_for('reset') }}">
+            <button class="btn ghost" type="submit">Reset & Re-run BB84</button>
+          </form>
+        {% endif %}
+
+        {% if result %}
+          <h3 class="section-title" style="margin-top:1rem;">Last Run Summary</h3>
+          <div class="inline">
+            <span class="tag {{ 'ok' if (result.qber_pct|replace('%','')|float) < 50 else 'danger' }}">QBER: {{ result.qber_pct }}</span>
+            <span class="tag {{ 'ok' if not result.eve else 'warn' }}">Eve: {{ 'off' if not result.eve else 'on' }}</span>
+            <span class="tag">Qubits: {{ result.num_qubits }}</span>
+          </div>
+          <details style="margin-top:.75rem;">
+            <summary>Show raw data</summary>
+            <div class="bits" style="margin-top:.5rem;">Alice bits:  {{ result.alice_bits }}</div>
+            <div class="bits">Alice bases: {{ result.alice_bases }}</div>
+            <div class="bits">Bob bases:   {{ result.bob_bases }}</div>
+            <div class="bits">Bob bits:    {{ result.bob_bits }}</div>
+            <div class="bits">Sifted Alice key: {{ result.sifted_key_alice }}</div>
+            <div class="bits">Sifted Bob key:    {{ result.sifted_key_bob }}</div>
+          </details>
+        {% endif %}
+      </div>
+
+      <!-- Right: Chat Panel -->
+      <div class="card">
+        <h2 class="section-title">2) Encrypted Chat</h2>
+
+        {% if can_chat %}
+          <form class="actions" method="POST" action="{{ url_for('send') }}">
+            <div style="flex:1;">
+              <label>Your message (Alice → Bob)</label>
+              <input type="text" name="message" placeholder="Type a message…" />
+            </div>
+            <button class="btn secondary" type="submit">Send Securely</button>
+          </form>
+
+          <h3 class="section-title" style="margin-top:1rem;">Transcript</h3>
+          <div class="chat">
+            {% if chat and chat|length %}
+              {% for m in chat|reverse %}
+                <div class="bubble">
+                  <div class="meta"><b>{{ m.from }}</b> sent:</div>
+                  <div><b>Plaintext:</b> {{ m.plaintext }}</div>
+                  <div class="bits"><b>Plain bits:</b> {{ m.plaintext_bits }}</div>
+                  <div class="bits cipher"><b>Cipher bits:</b> {{ m.cipher_bits }}</div>
+                  <div class="bits"><b>Key used (repeated):</b> {{ m.key_used }}</div>
+                  <div class="bits"><b>Recovered bits:</b> {{ m.recovered_bits }}</div>
+                  <div><b>Recovered text:</b> {{ m.recovered_text }}</div>
+                </div>
+              {% endfor %}
+            {% else %}
+              <div class="footer-note">No messages yet — send one!</div>
+            {% endif %}
+          </div>
+        {% else %}
+          <p class="footer-note">Chat is locked. Run BB84 and ensure QBER &lt; 50% to enable encrypted messaging.</p>
+        {% endif %}
+      </div>
+    </div>
+
+    <p class="footer-note">
+      ⚠ Educational demo only: real QKD requires error correction & privacy amplification; OTP key must be used once and never repeated.
+    </p>
+  </div>
+</body>
+</html>
